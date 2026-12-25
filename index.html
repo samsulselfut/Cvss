@@ -1,0 +1,496 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>ZEC Bounty Scale</title>
+  <meta name="description" content="Unofficial Zcash bug bounty calculator. CVSS scores pay on a line from a floor to the severity cap." />
+  <meta name="theme-color" content="#110f0c" />
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23110f0c'/%3E%3Cpath d='M8 8.5h16.5M17.2 8.5 9 23.5h15' fill='none' stroke='%23e6b33c' stroke-width='2.6' stroke-linejoin='miter' stroke-linecap='square'/%3E%3C/svg%3E" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,560;9..144,650&family=Outfit:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg: #110f0c;
+      --raised: #191612;
+      --surface: #221e18;
+      --surface-2: #2c271f;
+      --line: #3d352b;
+      --fg: #f6f0e6;
+      --muted: #b3a38e;
+      --faint: #7a6e5e;
+      --gold: #e6b33c;
+      --ink: #1c160c;
+      --ember: #e07a45;
+      --sans: "Outfit", "Avenir Next", system-ui, sans-serif;
+      --display: "Fraunces", "Iowan Old Style", Georgia, serif;
+    }
+    * { box-sizing: border-box; }
+    html { color-scheme: dark; -webkit-font-smoothing: antialiased; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      background: var(--bg);
+      color: var(--fg);
+      font-family: var(--sans);
+    }
+    h1, h2 { text-wrap: balance; }
+    p { text-wrap: pretty; }
+    button { font: inherit; color: inherit; }
+    button:not(:disabled) { cursor: pointer; }
+    button:disabled { opacity: 0.4; cursor: default; }
+    ::selection { background: var(--gold); color: var(--ink); }
+    .wrap {
+      width: min(64rem, calc(100% - 2rem));
+      margin: 0 auto;
+      padding: 2rem 0 3rem;
+      display: flex;
+      flex-direction: column;
+      gap: 2rem;
+    }
+    header { display: flex; flex-direction: column; gap: 1rem; border-bottom: 1px solid var(--line); padding-bottom: 1.5rem; }
+    .brand { display: flex; align-items: center; gap: 0.75rem; }
+    .mark {
+      width: 2.75rem; height: 2.75rem; border-radius: 0.75rem;
+      background: var(--gold); color: var(--ink);
+      display: grid; place-items: center; flex: none;
+    }
+    .kicker { margin: 0; font-size: 0.75rem; font-weight: 600; letter-spacing: 0.14em; text-transform: uppercase; color: var(--gold); }
+    h1 { margin: 0; font-family: var(--display); font-size: clamp(1.8rem, 4vw, 2.4rem); line-height: 1.1; font-weight: 560; }
+    .lede { margin: 0; max-width: 40rem; color: var(--muted); font-size: 0.95rem; line-height: 1.55; }
+    .layout { display: grid; gap: 1.5rem; align-items: start; }
+    @media (min-width: 960px) { .layout { grid-template-columns: 5fr 7fr; } }
+    .stack { display: flex; flex-direction: column; gap: 1rem; }
+    .label { margin: 0 0 0.5rem; font-size: 0.875rem; color: var(--muted); font-weight: 500; }
+    .choice, .extreme, .chip, .copy, .step, .band, .compare {
+      border: 1px solid var(--line);
+      background: var(--surface);
+      color: var(--fg);
+      text-align: left;
+      transition: background 150ms ease, border-color 150ms ease;
+    }
+    .choice, .extreme, .band, .compare { border-radius: 0.85rem; }
+    .choice { min-height: 2.75rem; padding: 0.55rem 0.75rem; display: flex; flex-direction: column; gap: 0.15rem; }
+    .choice strong { font-size: 0.9rem; }
+    .choice span, .extreme span { font-size: 0.75rem; color: var(--faint); line-height: 1.35; }
+    .choice.on, .chip.on, .filter.on { background: var(--gold); color: var(--ink); border-color: var(--gold); }
+    .choice.on span { color: var(--ink); }
+    .choice:not(.on):hover, .chip:not(.on):hover, .filter:not(.on):hover, .copy:hover, .step:hover, .band:hover, .compare:hover { background: var(--surface-2); }
+    .panel { border: 1px solid var(--line); background: var(--surface); border-radius: 1rem; padding: 1rem; display: flex; flex-direction: column; gap: 0.75rem; }
+    .score-row { display: flex; align-items: flex-end; justify-content: space-between; gap: 0.75rem; }
+    .stepper { display: flex; align-items: center; gap: 0.5rem; }
+    .step, .score-input {
+      height: 2.75rem; border-radius: 0.75rem; border: 1px solid var(--line); background: var(--raised); color: var(--fg);
+    }
+    .step { width: 2.75rem; display: grid; place-items: center; font-size: 1.1rem; }
+    .score-input {
+      width: 5rem; text-align: center; font-family: var(--display); font-size: 1.25rem; font-variant-numeric: tabular-nums;
+    }
+    .score-input:focus, .step:focus-visible, .choice:focus-visible, .chip:focus-visible, .filter:focus-visible, .extreme:focus-visible, .copy:focus-visible, .band:focus-visible, .compare:focus-visible {
+      outline: 2px solid var(--gold); outline-offset: 2px;
+    }
+    input[type="range"] { -webkit-appearance: none; appearance: none; width: 100%; height: 2.75rem; background: transparent; cursor: pointer; }
+    input[type="range"]:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; border-radius: 0.5rem; }
+    input[type="range"]::-webkit-slider-runnable-track {
+      height: 0.375rem; border-radius: 999px;
+      background: linear-gradient(90deg, var(--gold) var(--fill), var(--surface-2) var(--fill));
+    }
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none; appearance: none; margin-top: -0.4375rem;
+      height: 1.25rem; width: 1.25rem; border-radius: 999px; background: var(--gold); border: 2px solid var(--ink);
+    }
+    input[type="range"]::-moz-range-track { height: 0.375rem; border-radius: 999px; background: var(--surface-2); }
+    input[type="range"]::-moz-range-progress { height: 0.375rem; border-radius: 999px; background: var(--gold); }
+    input[type="range"]::-moz-range-thumb { height: 1.25rem; width: 1.25rem; border: 2px solid var(--ink); border-radius: 999px; background: var(--gold); }
+    .ticks { position: relative; height: 1.25rem; }
+    .ticks span { position: absolute; font-size: 0.75rem; color: var(--faint); font-variant-numeric: tabular-nums; }
+    .chips, .filters { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+    .chip, .filter, .copy { min-height: 2.75rem; border-radius: 999px; padding: 0 0.85rem; font-size: 0.875rem; font-variant-numeric: tabular-nums; }
+    .extreme { min-height: 2.75rem; padding: 0.7rem 0.75rem; display: flex; flex-direction: column; gap: 0.15rem; }
+    .extreme strong { font-size: 0.9rem; }
+    .extreme.on { background: var(--ember); color: var(--ink); border-color: var(--ember); }
+    .extreme.on span { color: var(--ink); }
+    .hero {
+      border: 1px solid var(--line); border-top: 2px solid var(--gold);
+      background: var(--surface); border-radius: 1rem; padding: 1.25rem;
+      display: flex; flex-direction: column; gap: 1rem;
+    }
+    .hero-top, .ends { display: flex; justify-content: space-between; gap: 0.75rem; }
+    .sev { margin: 0; font-size: 0.75rem; font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase; }
+    .sev.gold { color: var(--gold); }
+    .sev.ember { color: var(--ember); }
+    .sev.faint, .who, .ends, .exact, .formula { color: var(--faint); }
+    .who, .exact, .formula, .ends { margin: 0; font-size: 0.8rem; }
+    .exact, .formula, .note { color: var(--muted); font-size: 0.9rem; line-height: 1.5; }
+    .amount { margin: 0; font-family: var(--display); font-size: clamp(2.4rem, 7vw, 3.6rem); line-height: 1; letter-spacing: -0.03em; color: var(--gold); font-variant-numeric: tabular-nums; }
+    .meter { height: 0.5rem; border-radius: 999px; background: var(--surface-2); overflow: hidden; }
+    .meter > div { height: 100%; background: var(--gold); border-radius: 999px; }
+    .note { margin: 0; color: var(--fg); }
+    .compares { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.5rem; }
+    .compare { min-height: 2.75rem; padding: 0.7rem; }
+    .compare.on { border-color: var(--gold); background: var(--raised); }
+    .compare small { display: block; color: var(--faint); font-size: 0.75rem; }
+    .compare b { display: block; font-family: var(--display); font-weight: 560; font-size: 1rem; font-variant-numeric: tabular-nums; letter-spacing: -0.02em; }
+    .compare em { display: block; font-style: normal; color: var(--muted); font-size: 0.75rem; font-variant-numeric: tabular-nums; }
+    .bands { display: grid; gap: 0.75rem; }
+    @media (min-width: 640px) { .bands { grid-template-columns: 1fr 1fr; } }
+    @media (min-width: 960px) { .bands { grid-template-columns: repeat(4, 1fr); } }
+    h2 { margin: 0; font-family: var(--display); font-size: 1.6rem; font-weight: 560; }
+    .band { min-height: 2.75rem; padding: 0.75rem; display: flex; flex-direction: column; gap: 0.2rem; }
+    .band.on { border-color: var(--gold); }
+    .band .tag { color: var(--gold); font-size: 0.72rem; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; }
+    .band b, .band span { font-variant-numeric: tabular-nums; font-weight: 500; }
+    .band span { color: var(--muted); font-size: 0.875rem; }
+    .band i { font-style: normal; color: var(--faint); font-size: 0.75rem; font-variant-numeric: tabular-nums; }
+    .sched-head { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 0.75rem; }
+    .sched-head p { margin: 0.25rem 0 0; color: var(--muted); font-size: 0.875rem; }
+    .copy { display: inline-flex; align-items: center; background: var(--surface); border-radius: 0.85rem; }
+    .table-wrap { max-height: 24rem; overflow: auto; border: 1px solid var(--line); border-radius: 1rem; }
+    table { width: 100%; border-collapse: collapse; font-size: 0.875rem; }
+    th, td { padding: 0.7rem 0.75rem; text-align: left; font-variant-numeric: tabular-nums; }
+    th { position: sticky; top: 0; background: var(--raised); color: var(--faint); font-size: 0.72rem; letter-spacing: 0.08em; text-transform: uppercase; font-weight: 600; }
+    td.num, th.num { text-align: right; }
+    tbody tr { border-top: 1px solid var(--line); cursor: pointer; }
+    tbody tr:hover { background: var(--surface-2); }
+    tbody tr.on { background: var(--gold); color: var(--ink); }
+    .empty { border: 1px solid var(--line); background: var(--surface); border-radius: 1rem; padding: 1.25rem; color: var(--muted); font-size: 0.9rem; }
+    footer { border-top: 1px solid var(--line); padding-top: 1rem; color: var(--faint); font-size: 0.75rem; line-height: 1.5; }
+    .sr { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0,0,0,0); border: 0; }
+    @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+  </style>
+</head>
+<body>
+  <main class="wrap">
+    <header>
+      <div class="brand">
+        <div class="mark" aria-hidden="true">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v18"/><path d="m16 7-4-4-4 4"/><path d="m8 17 4 4 4-4"/><path d="M3 12h18"/></svg>
+        </div>
+        <div>
+          <p class="kicker">Unofficial sketch</p>
+          <h1>ZEC Bounty Scale</h1>
+        </div>
+      </div>
+      <p class="lede">CVSS pays on a straight line from a floor to the severity cap. The cap is only the top of the band. Extreme stays a flat Core Node amount and is not a CVSS score.</p>
+    </header>
+
+    <div class="layout">
+      <section class="stack" aria-label="Inputs">
+        <div>
+          <h2 class="label">Category</h2>
+          <div id="categories" class="stack"></div>
+        </div>
+        <div class="panel">
+          <div class="score-row">
+            <h2 class="label" style="margin:0">CVSS score</h2>
+            <div class="stepper">
+              <button class="step" id="minus" type="button" aria-label="Decrease score by 0.1">−</button>
+              <label class="sr" for="cvss">CVSS score</label>
+              <input class="score-input" id="cvss" inputmode="decimal" />
+              <button class="step" id="plus" type="button" aria-label="Increase score by 0.1">+</button>
+            </div>
+          </div>
+          <input id="slider" type="range" min="0" max="100" step="1" aria-label="CVSS score slider" />
+          <div class="ticks" id="ticks"></div>
+          <div class="chips" id="chips"></div>
+        </div>
+        <button class="extreme" id="extreme" type="button"></button>
+      </section>
+      <section class="stack" aria-live="polite">
+        <div class="hero" id="hero"></div>
+        <div class="compares" id="compares"></div>
+      </section>
+    </div>
+
+    <section class="stack">
+      <h2>Band rates</h2>
+      <p class="lede">Critical and High start at 62.5% of the cap. Medium starts at 25%. Low starts at $100 on Core Node. Supporting Infrastructure and Developer Tooling use those same shares of their own caps.</p>
+      <div class="bands" id="bands"></div>
+    </section>
+
+    <section class="stack">
+      <div class="sched-head">
+        <div>
+          <h2>Schedule</h2>
+          <p id="sched-note"></p>
+        </div>
+        <button class="copy" id="copy" type="button">Copy markdown</button>
+      </div>
+      <div class="filters" id="filters"></div>
+      <div id="table"></div>
+    </section>
+
+    <footer>
+      Not affiliated with the Zcash Foundation, Electric Coin Company, or any Zcash governance body.
+      Bands follow CVSS v3: Low 0.1–3.9, Medium 4.0–6.9, High 7.0–8.9, Critical 9.0–10.0.
+      Extreme means a flaw that could let an attacker control at least 10% of the total ZEC supply by theft, infinite mint, or any other means.
+      Rounding is half away from zero to the nearest $100; the top score of each band is the cap itself.
+    </footer>
+  </main>
+
+  <script>
+    const BANDS = [
+      { id: "low", label: "Low", min: 0.1, max: 3.9 },
+      { id: "medium", label: "Medium", min: 4.0, max: 6.9 },
+      { id: "high", label: "High", min: 7.0, max: 8.9 },
+      { id: "critical", label: "Critical", min: 9.0, max: 10.0 },
+    ];
+    const TRY = [0.1, 4.0, 7.0, 7.5, 8.9, 9.0, 10];
+    const TICKS = [0, 4, 7, 9, 10];
+    const FILTERS = [
+      ["match", "This band"],
+      ["all", "All scores"],
+      ["low", "Low"],
+      ["medium", "Medium"],
+      ["high", "High"],
+      ["critical", "Critical"],
+    ];
+
+    function moneyBands(caps) {
+      return {
+        critical: { floor: (caps.critical * 50000) / 80000, cap: caps.critical },
+        high: { floor: (caps.high * 12500) / 20000, cap: caps.high },
+        medium: { floor: (caps.medium * 2500) / 10000, cap: caps.medium },
+        low: { floor: (caps.low * 100) / 5000, cap: caps.low },
+      };
+    }
+
+    const CATEGORIES = [
+      { id: "core", label: "Core Node", short: "Core", detail: "Consensus and node code.", extreme: 1500000, bands: moneyBands({ critical: 80000, high: 20000, medium: 10000, low: 5000 }) },
+      { id: "supporting", label: "Supporting Infrastructure", short: "Support", detail: "Infrastructure around the protocol.", extreme: null, bands: moneyBands({ critical: 20000, high: 10000, medium: 5000, low: 2500 }) },
+      { id: "tooling", label: "Developer Tooling", short: "Tooling", detail: "Developer tools and libraries.", extreme: null, bands: moneyBands({ critical: 10000, high: 5000, medium: 2500, low: 1250 }) },
+    ];
+
+    const state = { categoryId: "core", tenth: 75, draft: "7.5", extreme: false, filter: "match" };
+
+    const catById = (id) => CATEGORIES.find((c) => c.id === id);
+    const labelOf = (t) => (t / 10).toFixed(1);
+    const snap = (score) => Math.round(Math.min(10, Math.max(0, score)) * 10);
+    const bandOf = (tenth) => BANDS.find((b) => tenth / 10 >= b.min && tenth / 10 <= b.max) || null;
+    const stepsOf = (band) => Math.round((band.max - band.min) * 10);
+    const usd = (cents, digits = 2) => (cents / 100).toLocaleString("en-US", { style: "currency", currency: "USD", minimumFractionDigits: digits, maximumFractionDigits: digits });
+    const dollars = (n, digits = 0) => n.toLocaleString("en-US", { style: "currency", currency: "USD", minimumFractionDigits: digits, maximumFractionDigits: digits });
+    const sevName = (id) => (id === "none" ? "None" : id === "extreme" ? "Extreme" : (BANDS.find((b) => b.id === id) || {}).label || id);
+
+    function exactCents(band, money, tenth) {
+      const steps = stepsOf(band);
+      const index = tenth - Math.round(band.min * 10);
+      const floorCents = Math.round(money.floor * 100);
+      const capCents = Math.round(money.cap * 100);
+      if (index <= 0) return floorCents;
+      if (index >= steps) return capCents;
+      return floorCents + Math.round((index * (capCents - floorCents)) / steps);
+    }
+
+    function round100(cents) { return Math.round(cents / 100 / 100) * 100; }
+
+    function price(categoryId, score, extreme) {
+      const category = catById(categoryId);
+      const tenth = snap(score);
+      if (extreme && category.extreme != null) {
+        return { category, scoreLabel: labelOf(tenth), severity: "extreme", exactCents: category.extreme * 100, roundedDollars: category.extreme, floor: category.extreme, cap: category.extreme, min: 0, max: 10, stepDollars: 0, progress: 1 };
+      }
+      const band = bandOf(tenth);
+      if (!band) {
+        return { category, scoreLabel: labelOf(tenth), severity: "none", exactCents: 0, roundedDollars: 0, floor: 0, cap: 0, min: 0, max: 0, stepDollars: 0, progress: 0 };
+      }
+      const money = category.bands[band.id];
+      const cents = exactCents(band, money, tenth);
+      const steps = stepsOf(band);
+      const index = tenth - Math.round(band.min * 10);
+      return {
+        category, scoreLabel: labelOf(tenth), severity: band.id, exactCents: cents, roundedDollars: round100(cents),
+        floor: money.floor, cap: money.cap, min: band.min, max: band.max,
+        stepDollars: (money.cap - money.floor) / steps, progress: steps === 0 ? 1 : index / steps,
+      };
+    }
+
+    function schedule(categoryId, bandId) {
+      const category = catById(categoryId);
+      const bands = bandId ? BANDS.filter((b) => b.id === bandId) : BANDS;
+      const rows = [];
+      for (const band of bands) {
+        const money = category.bands[band.id];
+        for (let tenth = Math.round(band.min * 10); tenth <= Math.round(band.max * 10); tenth++) {
+          const cents = exactCents(band, money, tenth);
+          rows.push({ tenth, scoreLabel: labelOf(tenth), severity: band.id, exactCents: cents, roundedDollars: round100(cents) });
+        }
+      }
+      return rows;
+    }
+
+    function formula(q) {
+      if (q.severity === "extreme") return "Extreme is a flat amount. CVSS is not used.";
+      if (q.severity === "none") return "CVSS 0.0 sits below every paid band, so the payout is $0.";
+      return dollars(q.floor) + " + (" + q.scoreLabel + " − " + q.min.toFixed(1) + ") / (" + q.max.toFixed(1) + " − " + q.min.toFixed(1) + ") × " + dollars(q.cap - q.floor);
+    }
+
+    function markdown(rows) {
+      const lines = ["| CVSS | Exact | Rounded to $100 |", "|---|---:|---:|"];
+      for (const row of rows) lines.push("| " + row.scoreLabel + " | " + usd(row.exactCents) + " | " + dollars(row.roundedDollars) + " |");
+      return lines.join("\n");
+    }
+
+    function currentRows(active) {
+      if (state.filter === "all") return schedule(state.categoryId);
+      if (state.filter === "match") {
+        if (active.severity === "none" || active.severity === "extreme") return [];
+        return schedule(state.categoryId, active.severity);
+      }
+      return schedule(state.categoryId, state.filter);
+    }
+
+    function applyTenth(next) {
+      state.tenth = Math.min(100, Math.max(0, next));
+      state.draft = labelOf(state.tenth);
+      state.extreme = false;
+      render();
+    }
+
+    const $ = (id) => document.getElementById(id);
+
+    function render() {
+      const active = price(state.categoryId, state.tenth / 10, state.extreme);
+      const rows = currentRows(active);
+      const cat = catById(state.categoryId);
+
+      $("categories").innerHTML = CATEGORIES.map((c) => {
+        const on = c.id === state.categoryId ? " on" : "";
+        return '<button type="button" class="choice' + on + '" data-cat="' + c.id + '"><strong>' + c.label + '</strong><span>' + c.detail + '</span></button>';
+      }).join("");
+
+      const slider = $("slider");
+      slider.value = String(state.tenth);
+      slider.disabled = state.extreme;
+      slider.style.setProperty("--fill", state.tenth + "%");
+      $("cvss").value = state.draft;
+      $("cvss").disabled = state.extreme;
+      $("minus").disabled = state.extreme || state.tenth <= 0;
+      $("plus").disabled = state.extreme || state.tenth >= 100;
+
+      $("ticks").innerHTML = TICKS.map((tick) => {
+        const shift = tick === 0 ? "none" : tick === 10 ? "translateX(-100%)" : "translateX(-50%)";
+        return '<span style="left:' + (tick * 10) + '%;transform:' + shift + '">' + tick + "</span>";
+      }).join("");
+
+      $("chips").innerHTML = TRY.map((value) => {
+        const on = !state.extreme && snap(value) === state.tenth ? " on" : "";
+        return '<button type="button" class="chip' + on + '" data-score="' + value.toFixed(1) + '">' + value.toFixed(1) + "</button>";
+      }).join("");
+
+      const ex = $("extreme");
+      ex.className = "extreme" + (state.extreme ? " on" : "");
+      ex.disabled = state.categoryId !== "core";
+      ex.setAttribute("aria-pressed", state.extreme ? "true" : "false");
+      ex.innerHTML = state.categoryId !== "core"
+        ? "<strong>Mark as Extreme</strong><span>Extreme is defined only for Core Node.</span>"
+        : state.extreme
+          ? "<strong>Extreme is on</strong><span>Flat $1,500,000. Control of at least 10% of the ZEC supply. CVSS is ignored.</span>"
+          : "<strong>Mark as Extreme</strong><span>Flat $1,500,000. Control of at least 10% of the ZEC supply. CVSS is ignored.</span>";
+
+      const sevClass = active.severity === "extreme" ? "ember" : active.severity === "none" ? "faint" : "gold";
+      const range = active.severity !== "extreme" && active.severity !== "none" ? " · " + active.min.toFixed(1) + "–" + active.max.toFixed(1) : "";
+      const under = active.severity !== "none" && active.severity !== "extreme" && active.exactCents < Math.round(active.cap * 100);
+      let note = "";
+      if (active.severity !== "none" && active.severity !== "extreme") {
+        note = under
+          ? "<p class='note'>" + usd(Math.round(active.cap * 100) - active.exactCents) + " under a flat " + sevName(active.severity) + " payout of " + dollars(active.cap) + ". Step " + dollars(active.stepDollars, 2) + " per 0.1.</p>"
+          : "<p class='note'>This is the top of the band, locked to " + dollars(active.cap) + ".</p>";
+      }
+      const meter = active.severity !== "none" && active.severity !== "extreme"
+        ? "<div><div class='meter'><div style='width:" + Math.round(active.progress * 100) + "%'></div></div><div class='ends'><span>Floor " + dollars(active.floor) + "</span><span>Cap " + dollars(active.cap) + "</span></div></div>"
+        : "";
+      const exactLine = active.severity === "extreme" ? "Flat cap. No rounding step." : "Exact " + usd(active.exactCents) + " · nearest $100";
+      $("hero").innerHTML =
+        "<div class='hero-top'><p class='sev " + sevClass + "'>" + sevName(active.severity) + range + "</p><p class='who'>" + active.category.label + "</p></div>" +
+        "<div><p class='amount'>" + dollars(active.roundedDollars) + "</p><p class='exact'>" + exactLine + "</p></div>" +
+        meter +
+        "<p class='formula'>" + formula(active) + "</p>" +
+        note;
+
+      $("compares").innerHTML = CATEGORIES.map((c) => {
+        const q = price(c.id, state.tenth / 10, state.extreme && c.extreme != null);
+        const unavailable = state.extreme && c.extreme == null;
+        return "<button type='button' class='compare" + (c.id === state.categoryId ? " on" : "") + "' data-cat='" + c.id + "'><small>" + c.short + "</small><b>" +
+          (unavailable ? "—" : dollars(q.roundedDollars)) + "</b><em>" + (unavailable ? "No Extreme tier" : usd(q.exactCents)) + "</em></button>";
+      }).join("");
+
+      $("bands").innerHTML = BANDS.map((band) => {
+        const money = cat.bands[band.id];
+        const step = (money.cap - money.floor) / stepsOf(band);
+        const selected = !state.extreme && (state.filter === band.id || (state.filter === "match" && active.severity === band.id));
+        return "<button type='button' class='band" + (selected ? " on" : "") + "' data-band='" + band.id + "'><span class='tag'>" + band.label + "</span><b>" +
+          band.min.toFixed(1) + "–" + band.max.toFixed(1) + "</b><span>" + dollars(money.floor) + " → " + dollars(money.cap) + "</span><i>" + dollars(step, 2) + " / 0.1</i></button>";
+      }).join("");
+
+      $("sched-note").textContent = cat.label + ". Rounded column is nearest $100. Click a row to load that score.";
+      $("filters").innerHTML = FILTERS.map(([id, label]) =>
+        "<button type='button' class='filter" + (state.filter === id ? " on" : "") + "' data-filter='" + id + "'>" + label + "</button>"
+      ).join("");
+      $("copy").disabled = rows.length === 0;
+      $("copy").textContent = $("copy").dataset.copied === "1" ? "Copied" : "Copy markdown";
+      $("copy").dataset.md = markdown(rows);
+
+      if (!rows.length) {
+        $("table").innerHTML = "<p class='empty'>" + (active.severity === "extreme"
+          ? "Extreme does not have a CVSS schedule. It pays $1,500,000 on Core Node."
+          : "CVSS 0.0 is not inside a paid band.") + "</p>";
+      } else {
+        const showSev = state.filter === "all";
+        const body = rows.map((row) => {
+          const on = !state.extreme && row.tenth === state.tenth ? " class='on'" : "";
+          return "<tr" + on + " data-tenth='" + row.tenth + "'><td>" + row.scoreLabel + "</td>" +
+            (showSev ? "<td>" + sevName(row.severity) + "</td>" : "") +
+            "<td class='num'>" + usd(row.exactCents) + "</td><td class='num'>" + dollars(row.roundedDollars) + "</td></tr>";
+        }).join("");
+        $("table").innerHTML = "<div class='table-wrap'><table><thead><tr><th>CVSS</th>" +
+          (showSev ? "<th>Severity</th>" : "") +
+          "<th class='num'>Exact</th><th class='num'>Nearest $100</th></tr></thead><tbody>" + body + "</tbody></table></div>";
+      }
+    }
+
+    document.body.addEventListener("click", (event) => {
+      const el = event.target.closest("button, tr");
+      if (!el) return;
+      if (el.dataset.cat) {
+        state.categoryId = el.dataset.cat;
+        if (state.categoryId !== "core") state.extreme = false;
+        render();
+      } else if (el.dataset.score) {
+        applyTenth(snap(Number(el.dataset.score)));
+      } else if (el.dataset.band) {
+        state.filter = el.dataset.band;
+        state.extreme = false;
+        render();
+      } else if (el.dataset.filter) {
+        state.filter = el.dataset.filter;
+        render();
+      } else if (el.dataset.tenth) {
+        applyTenth(Number(el.dataset.tenth));
+      } else if (el.id === "extreme" && state.categoryId === "core") {
+        state.extreme = !state.extreme;
+        render();
+      } else if (el.id === "minus") {
+        applyTenth(state.tenth - 1);
+      } else if (el.id === "plus") {
+        applyTenth(state.tenth + 1);
+      } else if (el.id === "copy" && el.dataset.md) {
+        const text = el.dataset.md;
+        const done = () => { el.dataset.copied = "1"; el.textContent = "Copied"; setTimeout(() => { el.dataset.copied = "0"; el.textContent = "Copy markdown"; }, 1600); };
+        if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(done).catch(() => {});
+      }
+    });
+
+    $("slider").addEventListener("input", (event) => applyTenth(Number(event.target.value)));
+    $("cvss").addEventListener("input", (event) => { state.draft = event.target.value; });
+    $("cvss").addEventListener("change", () => {
+      const n = Number(state.draft);
+      if (!Number.isFinite(n)) { state.draft = labelOf(state.tenth); render(); return; }
+      applyTenth(snap(n));
+    });
+
+    render();
+  </script>
+</body>
+</html>
